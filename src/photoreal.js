@@ -2,7 +2,7 @@
 // de la escena (1 u = 10 m, x = este, z = sur, origen en Wall St) y re-iluminadas según la hora.
 import * as THREE from 'three';
 import { TilesRenderer } from '3d-tiles-renderer';
-import { GoogleCloudAuthPlugin, GLTFExtensionsPlugin, TileCompressionPlugin, ReorientationPlugin, UnloadTilesPlugin } from '3d-tiles-renderer/plugins';
+import { GoogleCloudAuthPlugin, CesiumIonAuthPlugin, GLTFExtensionsPlugin, TileCompressionPlugin, ReorientationPlugin, UnloadTilesPlugin } from '3d-tiles-renderer/plugins';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { LAT0, LON0 } from './geo.js';
 import { U, hazeify } from './materials.js';
@@ -47,15 +47,21 @@ function photoMaterial(map) {
   return m;
 }
 
-export function createPhotoreal({ renderer, camera, scene, apiKey, mobile, shadows }) {
+// Id del recurso "Google Photorealistic 3D Tiles" en Cesium ion
+const ION_GOOGLE_ASSET = '2275207';
+
+export function createPhotoreal({ renderer, camera, scene, apiKey, ionToken, mobile, shadows }) {
   const tiles = new TilesRenderer();
-  tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: apiKey, autoRefreshToken: true }));
+  // Dos vías: clave propia de Google Cloud, o token gratuito de Cesium ion (que sirve las mismas teselas de Google)
+  if (apiKey) tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: apiKey, autoRefreshToken: true }));
+  else tiles.registerPlugin(new CesiumIonAuthPlugin({ apiToken: ionToken, assetId: ION_GOOGLE_ASSET, autoRefreshToken: true }));
   const draco = new DRACOLoader().setDecoderPath('./draco/');
   tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: draco }));
   tiles.registerPlugin(new TileCompressionPlugin());
   tiles.registerPlugin(new UnloadTilesPlugin());
   tiles.registerPlugin(new ReorientationPlugin({ lat: LAT0 * THREE.MathUtils.DEG2RAD, lon: LON0 * THREE.MathUtils.DEG2RAD, height: H0 }));
   tiles.errorTarget = mobile ? 24 : 12;
+  tiles.addEventListener('load-root-tileset', () => { tiles.errorTarget = mobile ? 24 : 12; });
   if (tiles.lruCache) {
     tiles.lruCache.minSize = mobile ? 300 : 900;
     tiles.lruCache.maxSize = mobile ? 600 : 1800;

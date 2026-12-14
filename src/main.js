@@ -19,8 +19,10 @@ const params = new URLSearchParams(location.search);
 const mobile = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
 // Modo fotográfico (Google Photorealistic 3D Tiles): se activa si hay clave de API.
 // En producción la clave va en VITE_GOOGLE_MAPS_KEY (archivo .env). ?classic fuerza la ciudad dibujada.
+// Alternativa gratuita y sin tarjeta: token de Cesium ion en VITE_CESIUM_ION_TOKEN.
 const GKEY = import.meta.env.VITE_GOOGLE_MAPS_KEY || '';
-let photoreal = !!GKEY && !params.has('classic');
+const IONKEY = import.meta.env.VITE_CESIUM_ION_TOKEN || '';
+let photoreal = !!(GKEY || IONKEY) && !params.has('classic');
 let pr = null;
 const mqReduced = matchMedia('(prefers-reduced-motion: reduce)');
 const state = {
@@ -234,7 +236,7 @@ async function startPhotoreal() {
   progress(0.9, 'Conectando con la ciudad fotográfica…');
   glowMat = windowGlowMaterial();
   hazeify(glowMat);
-  pr = createPhotoreal({ renderer, camera, scene, apiKey: GKEY, mobile, shadows: !mobile });
+  pr = createPhotoreal({ renderer, camera, scene, apiKey: GKEY, ionToken: IONKEY, mobile, shadows: !mobile });
   setClassic(false);
   world.water.position.y = 0.12;
   applyFrame(0, 0);
@@ -281,7 +283,7 @@ function photoTick(t, look) {
     }
     const a = pr.attributions();
     const el = $('#gattr');
-    if (el && el.dataset.v !== a) { el.dataset.v = a; el.textContent = a ? 'Google · ' + a : 'Google'; }
+    if (el && el.dataset.v !== a) { el.dataset.v = a; el.textContent = a ? (/google/i.test(a) ? a : 'Google · ' + a) : 'Google'; }
   }
   if (groundS !== null) { world.city.position.y = groundS; PU.uGround.value = groundS; }
   if (glowMat) for (const o of world.city.children) if (o.userData.kind === 'bld') o.visible = U.uNight.value > 0.02;

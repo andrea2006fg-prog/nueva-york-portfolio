@@ -20,6 +20,15 @@ La clave se lee de la variable `VITE_GOOGLE_MAPS_KEY` **al compilar** (`npm run 
 Vite la incrusta en el JavaScript. Por eso, si la añades o la cambias en Vercel/Netlify,
 hay que volver a desplegar.
 
+### Opción gratuita sin tarjeta: Cesium ion
+Cesium ion sirve las mismas teselas fotográficas de Google con una cuenta gratuita
+(plan Community; revisa sus condiciones de uso).
+1. Crea cuenta en ion.cesium.com.
+2. *Asset Depot* → busca "Google Photorealistic 3D Tiles" → *Add to my assets*.
+3. *Access Tokens* → *Create token*: marca el recurso de Google y, en *Allowed URLs*,
+   pon `https://nueva-york-portfolio.vercel.app`.
+4. En Vercel añade la variable `VITE_CESIUM_ION_TOKEN` con ese token y vuelve a desplegar.
+
 ### 1. Crear y proteger la clave (Google Cloud)
 1. console.cloud.google.com → crea un proyecto y activa la facturación.
 2. *APIs y servicios → Biblioteca* → activa **Map Tiles API**.
