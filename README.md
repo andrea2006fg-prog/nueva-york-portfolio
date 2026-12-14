@@ -1,7 +1,8 @@
-# Ascenso
+# Andrea Fuentes · Portfolio
 
-Web portfolio inmersiva: un ascensor de cristal sube por la fachada de un rascacielos de Nueva York, planta a planta, del atardecer a la noche.
+Un recorrido por Nueva York en cinco estaciones (pantalla de prueba: portada, la línea y la estación 01).
 
-- Contenido editable en `src/content.js` (nombre, email, enlaces, plantas y proyectos).
+- Todo el texto está en `src/content.js`.
+- Fotos en `public/img` (Wikimedia Commons, licencias CC; créditos en la web).
 - `npm install` · `npm run dev` · `npm run build` (Vite).
-- La versión anterior (mapa 3D) está guardada en la etiqueta `v1-mapa`.
+- Versiones anteriores: ramas `v1-mapa` y `v2-ascenso`.

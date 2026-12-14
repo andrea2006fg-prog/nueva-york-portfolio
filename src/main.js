@@ -1,287 +1,225 @@
-import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import '@fontsource/cormorant-garamond/300.css';
+import '@fontsource/cormorant-garamond/300-italic.css';
+import '@fontsource/inter-tight/300.css';
+import '@fontsource/inter-tight/400.css';
+import '@fontsource/inter-tight/500.css';
+import './style.css';
 import Lenis from 'lenis';
-import { N8AOPass } from 'n8ao';
-import { U, skyBakeMaterial } from './materials.js';
-import { buildCity } from './city.js';
-import { rigAt, atmoAt, makeAtmo, STOPS, floorAtY, FLOOR_H } from './timeline.js';
-import { FLOORS } from './content.js';
-import { fillSite, buildFloors, buildTicker, buildDial, makeProjectDialog, makeSound } from './ui.js';
+import VanillaTilt from 'vanilla-tilt';
+import { SITE, STATIONS, SCENES, HOME, LINE, FIDI } from './content.js';
+import { CREDITS } from './credits.js';
+import { createGL } from './gl.js';
+import { buildMap } from './map.js';
 
-const $ = (s) => document.querySelector(s);
-const params = new URLSearchParams(location.search);
-const mobile = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
-const state = { phase: 'gate', pT: 0, pS: 0, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, idx: 0, arrived: 0, cutting: false };
-document.body.classList.add('locked');
-history.scrollRestoration = 'manual';
-window.scrollTo(0, 0);
-fillSite();
+const $ = (s, r = document) => r.querySelector(s);
+const N = SCENES.length;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MOBILE = matchMedia('(max-width: 760px)').matches;
+const FINE = matchMedia('(pointer: fine)').matches;
+const Q = new URLSearchParams(location.search);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-// ---------------------------------------------------------------- render
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') });
-} catch (e) {
-  $('#nogl').hidden = false; $('#gate').remove(); throw e;
-}
-let dpr = Math.min(devicePixelRatio, mobile ? 1.3 : 1.6);
-renderer.setPixelRatio(dpr);
-renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const words = (s, d0 = 0) => s.split(' ').map((w, i) =>
+  `<span class="w"><span class="wi" style="--d:${i + d0}">${w}</span></span>`).join(' ');
 
-const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xffffff, 0.002);
-const camera = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, 0.04, 4000);
-camera.rotation.order = 'YXZ';
-
-const sun = new THREE.DirectionalLight(0xffffff, 3);
-sun.castShadow = true;
-sun.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 60, bottom: -60, near: 1, far: 900 });
-sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05;
-scene.add(sun, sun.target);
-const hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 0.5);
-scene.add(hemi);
-
-// cielo físico horneado → fondo, reflejos y luz ambiental
-const skyRT = new THREE.WebGLRenderTarget(512, 256, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, wrapS: THREE.RepeatWrapping });
-skyRT.texture.mapping = THREE.EquirectangularReflectionMapping;
-U.uSkyTex.value = skyRT.texture;
-const bakeScene = new THREE.Scene();
-bakeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), skyBakeMaterial()));
-const bakeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const pmrem = new THREE.PMREMGenerator(renderer);
-let bakedEl = -99, envEl = -99, envRT = null;
-function updateSky(el) {
-  if (Math.abs(el - bakedEl) > 0.03) {
-    bakedEl = el;
-    const prev = renderer.getRenderTarget();
-    renderer.setRenderTarget(skyRT); renderer.render(bakeScene, bakeCam); renderer.setRenderTarget(prev);
+// ───────── escenas
+const MAP = buildMap();
+const host = $('#scenes');
+function sceneHTML(s) {
+  if (s.type === 'hero') return `<div class="hero-in">
+      <h1 class="giant"><span class="g1">${words(HOME.title[0])}</span><span class="g2">${words(HOME.title[1], 2)}</span></h1>
+      <p class="hero-text">${HOME.text}</p></div>`;
+  if (s.type === 'statement') return `<div class="stmt-in">
+      <h2 class="stmt">${words(HOME.answer[0])}<br><em>${words(HOME.answer[1], 3)}</em></h2></div>`;
+  if (s.type === 'map') return `<div class="map-in">
+      <div class="map-copy">
+        <p class="eyebrow"><i></i>${LINE.kicker}</p>
+        <h2 class="title">${words(LINE.title[0])}<br><em>${words(LINE.title[1], 2)}</em></h2>
+        <p class="text">${LINE.text}</p>
+        <ol class="stn-list">${STATIONS.map((t, i) => `<li><button data-go="station:${i}"><span>${t.n}</span><b>${t.name}</b><small>${t.area}</small></button></li>`).join('')}</ol>
+      </div>
+      <div class="map-big">${MAP.svg}</div></div>`;
+  if (s.type === 'station') {
+    const t = STATIONS[s.station];
+    return `<div class="st-in">
+      <div class="st-head">
+        <p class="eyebrow"><span class="bullet">${t.n}</span>Estación ${t.n} · ${t.time}</p>
+        <h2 class="st-title">${words(t.name)}</h2>
+        <p class="st-area">${t.area}</p>
+      </div>
+      <div class="st-body">
+        <p class="st-lead">${FIDI.lead}</p>
+        <p class="text">${FIDI.text}</p>
+        <div class="now"><span class="now-k"><i></i>${FIDI.now.label}</span><b>${FIDI.now.role}</b><span class="now-org">${FIDI.now.org}</span></div>
+        <ul class="plist">${FIDI.projects.map((p, i) => `<li><button class="prow" data-proj="${i}">
+          <span class="p-n">${String(i + 1).padStart(2, '0')}</span><span class="p-t">${p.title}${p.sub ? ` <em>— ${p.sub}</em>` : ''}</span><span class="p-k">${p.kind}</span><span class="p-a">→</span></button></li>`).join('')}</ul>
+        <button class="next" data-go="soon">Próxima estación <b>02 · Lower East Side</b> <span>→</span></button>
+        <p class="credit">Fotos: ${CREDITS.map((c) => `<a href="${c.page}" target="_blank" rel="noopener">${c.artist}</a> (${c.lic})`).join(' · ')}</p>
+      </div></div>`;
   }
-  if (Math.abs(el - envEl) > 0.5) {
-    envEl = el;
-    const old = envRT; envRT = pmrem.fromEquirectangular(skyRT.texture); scene.environment = envRT.texture; old?.dispose();
-  }
+  return '';
 }
+SCENES.forEach((s) => {
+  const el = document.createElement('section');
+  el.className = `scene sc-${s.type}`; el.id = s.id;
+  el.innerHTML = sceneHTML(s);
+  host.appendChild(el);
+});
+const sceneEls = [...host.children];
+const mapBig = $('.map-big'), mapSvg = mapBig.querySelector('svg');
+$('#mini-map').innerHTML = MAP.svg.replace('id="mclip"', 'id="mclip2"').replace('url(#mclip)', 'url(#mclip2)');
+const miniSvg = $('#mini-map svg');
+const stationScene = (i) => SCENES.findIndex((s) => s.type === 'station' && s.station === i);
 
-// posproceso
-const rt = new THREE.WebGLRenderTarget(innerWidth * dpr, innerHeight * dpr, { type: THREE.HalfFloatType, samples: mobile ? 0 : 4 });
-const composer = new EffectComposer(renderer, rt);
-composer.setPixelRatio(dpr);
-if (!mobile && !params.has('noao')) {
-  const ao = new N8AOPass(scene, camera, innerWidth, innerHeight);
-  Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 1.0, intensity: 2.2, gammaCorrection: false, halfRes: false, depthMips: false });
-  ao.setQualityMode('Low');
-  composer.addPass(ao);
-  composer.addPass(new ShaderPass({
-    uniforms: { tDiffuse: { value: null } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.,0.,0.,1.); gl_FragColor = vec4(min(c.rgb, vec3(60.)), c.a); }',
+// ───────── WebGL
+const canvas = $('#gl');
+let G = null;
+try { G = createGL(canvas); } catch (e) { console.error(e); }
+if (!G) document.body.classList.add('nogl');
+const tex = {}, loading = {};
+const suffix = MOBILE ? '-m' : '';
+function load(name) {
+  if (loading[name]) return loading[name];
+  return (loading[name] = new Promise((res) => {
+    const im = new Image();
+    im.onload = async () => { try { await im.decode(); } catch {} if (G) tex[name] = G.texture(im); document.documentElement.style.setProperty(`--img-${name}`, `url(${im.src})`); res(true); };
+    im.onerror = () => res(false);
+    im.src = `./img/${name}${suffix}.webp`;
   }));
-} else composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.4, 0.6, 0.85);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
-if (!mobile) composer.addPass(new SMAAPass(innerWidth * dpr, innerHeight * dpr));
-const finish = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
-    float h(vec2 p){ p = fract(p*vec2(443.8, 441.4)); p += dot(p, p+19.19); return fract(p.x*p.y); }
-    void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb;
-      float v = smoothstep(1.2, 0.35, length((vUv - .5) * vec2(1.2, 1.)));
-      c *= mix(0.72, 1.0, v);
-      c += (h(vUv * 1000. + fract(uTime) * 37.) - .5) * 0.035;
-      gl_FragColor = vec4(c, 1.); }`,
-});
-composer.addPass(finish);
-
-function onResize() {
-  const w = innerWidth, h = innerHeight;
-  camera.aspect = w / h;
-  camera.fov = w / h < 0.8 ? 62 : w / h < 1.3 ? 52 : 44;
-  camera.updateProjectionMatrix();
-  renderer.setSize(w, h); composer.setSize(w, h); bloom.resolution.set(w / 2, h / 2);
-}
-addEventListener('resize', onResize);
-onResize();
-
-// ---------------------------------------------------------------- mundo e interfaz
-const world = buildCity(scene, { mobile });
-world.cars.material.uniforms.uPR.value = dpr;
-const setFloor = buildFloors(goTo);
-buildTicker();
-const MAXF = FLOORS[FLOORS.length - 1].n;
-const setDial = buildDial(MAXF);
-const sound = makeSound();
-let lenis = null;
-makeProjectDialog(() => lenis?.stop(), () => lenis?.start());
-
-const A = makeAtmo();
-const rig = { y: 0, yaw: 0, pitch: 0, sun: 0, speed: 0 };
-const D2R = Math.PI / 180;
-const warm = new THREE.Color('#6a4a32');
-
-function applyFrame(p, t) {
-  rigAt(p, rig);
-  // leve balanceo vivo, casi imperceptible (sin mareo)
-  const sway = state.reduced ? 0 : 1;
-  camera.position.set(0, rig.y + Math.sin(t * 0.6) * 0.004 * sway, 0.15);
-  camera.rotation.set((rig.pitch + Math.sin(t * 0.23) * 0.15 * sway) * D2R, (rig.yaw + Math.sin(t * 0.17) * 0.25 * sway) * D2R, 0);
-  camera.updateMatrixWorld();
-  world.cab.position.y = rig.y;
-  world.brackets.position.y = Math.floor(rig.y / FLOOR_H) * FLOOR_H - rig.y + FLOOR_H * 0.5;
-
-  atmoAt(rig.sun, A);
-  U.uSunDir.value.copy(A.sunDir); U.uSkySun.value.copy(A.skySun);
-  U.uSunCol.value.copy(A.sun); U.uSunI.value = A.sunI;
-  U.uTop.value.copy(A.top); U.uHor.value.copy(A.hor); U.uFog.value.copy(A.fog);
-  U.uHaze.value.copy(A.haze); U.uTwi.value.copy(A.twi); U.uMie.value = A.mie;
-  U.uFogD.value = A.fogD; U.uNight.value = A.night; U.uClouds.value.copy(A.clouds); U.uMoon.value = A.moon;
-  scene.fog.color.copy(A.fog); scene.fog.density = A.fogD;
-  renderer.toneMappingExposure = A.exp;
-  bloom.strength = A.bloom; bloom.threshold = 0.85 + (1 - A.night) * 0.2; bloom.radius = 0.4 + A.night * 0.25;
-  scene.environmentIntensity = 0.45 + 0.3 * Math.min(1, Math.max(0, (rig.sun - 2) / 20));
-  sun.target.position.set(0, 0, -55);
-  sun.position.copy(sun.target.position).addScaledVector(A.sunDir, 420);
-  sun.color.copy(A.sun); sun.intensity = A.sunI;
-  hemi.color.copy(A.amb); hemi.groundColor.copy(A.fog).multiplyScalar(0.3).lerp(warm, A.night * 0.6);
-  hemi.intensity = 0.45 + A.night * 0.35;
-  world.sky.position.copy(camera.position);
-  world.lightMat.opacity = A.night;
-  world.beaconMat.opacity = A.night * (0.4 + 0.6 * Math.sin(t * 2.1) ** 8);
-  world.bridgeLights.material.opacity = Math.min(1, A.night * 1.3);
-  world.cabLight.intensity = 0.15 + A.night * 0.5;
-  updateSky(rig.sun);
 }
 
-// ---------------------------------------------------------------- scroll y navegación
-const maxScroll = () => document.documentElement.scrollHeight - innerHeight;
-function startLenis() {
-  if (lenis || state.reduced) return;
-  lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 1.0, touchMultiplier: 1.6 });
-}
+// ───────── scroll
+const UNIT = () => innerHeight * (MOBILE ? 1.1 : 1.25);
+const track = $('#track');
+const sizeTrack = () => { track.style.height = `${(N - 1) * UNIT() + innerHeight}px`; };
+sizeTrack();
+const lenis = new Lenis({ lerp: RM ? 1 : 0.09, wheelMultiplier: 0.9, touchMultiplier: 1.5 });
+let p = 0, idle = 0;
+lenis.on('scroll', ({ scroll }) => { p = clamp(scroll / UNIT(), 0, N - 1); idle = 0; });
+
 function goTo(i) {
-  if (state.phase !== 'live') return;
-  const y = STOPS[i] * maxScroll();
-  if (lenis) lenis.scrollTo(y, { duration: 1.6 + Math.abs(STOPS[i] - state.pS) * 4, easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2) });
-  else window.scrollTo(0, y);
+  i = clamp(i, 0, N - 1);
+  lenis.scrollTo(i * UNIT(), { duration: RM ? 0 : Math.min(3, 1.1 + Math.abs(i - p) * 0.45), easing: (x) => 1 - Math.pow(1 - x, 4) });
 }
-addEventListener('keydown', (e) => {
-  if (state.phase !== 'live' || $('#proj').open) return;
-  if (['ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); goTo(Math.min(FLOORS.length - 1, nearestIdx(state.pT) + 1)); }
-  if (['ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); goTo(Math.max(0, nearestIdx(state.pT) - 1)); }
-  if (e.key === 'Home') { e.preventDefault(); goTo(0); }
-  if (e.key === 'End') { e.preventDefault(); goTo(FLOORS.length - 1); }
-});
-const nearestIdx = (p) => STOPS.reduce((b, s, i) => (Math.abs(s - p) < Math.abs(STOPS[b] - p) ? i : b), 0);
+const toast = $('#toast');
+function say(msg) { toast.textContent = msg; toast.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => (toast.hidden = true), 2600); }
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#go-down') || e.target.closest('#home')) { e.preventDefault(); goTo(0); }
-  if (e.target.closest('#copy-mail')) {
-    const b = e.target.closest('#copy-mail');
-    navigator.clipboard?.writeText(document.querySelector('.contact .mail').textContent).then(() => { b.textContent = 'Copiado'; setTimeout(() => (b.textContent = 'Copiar correo'), 1600); }).catch(() => {});
-  }
+  const g = e.target.closest('[data-go]'); if (!g) return;
+  e.preventDefault();
+  const v = g.dataset.go;
+  if (v.startsWith('station:')) { const k = stationScene(+v.split(':')[1]); k >= 0 ? goTo(k) : say('Pantalla de prueba: esta estación aún no está construida.'); }
+  else if (v === 'soon') say('Pantalla de prueba: la estación 02 llegará en la versión completa.');
+  else if (v === 'contact') say('Pantalla de prueba: «Let\'s connect» llegará en la versión completa.');
+  else goTo(+v);
 });
-const btnSound = $('#btn-sound'), btnMotion = $('#btn-motion');
-const setSound = (v) => { const on = sound.toggle(v); btnSound.setAttribute('aria-pressed', on); $('#gate-sound').textContent = on ? 'activado' : 'activar'; };
-btnSound.addEventListener('click', () => setSound());
-$('#gate-sound').addEventListener('click', () => setSound(true));
-function setReduced(v) {
-  state.reduced = v;
-  btnMotion.setAttribute('aria-pressed', v);
-  if (v && lenis) { lenis.destroy(); lenis = null; } else if (!v && state.phase === 'live') startLenis();
+addEventListener('keydown', (e) => {
+  if ($('#proj').open) return;
+  if (['ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); goTo(Math.floor(p + 0.05) + 1); }
+  if (['ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); goTo(Math.ceil(p - 0.05) - 1); }
+});
+function settle(dt) {
+  idle += dt;
+  if (idle < 0.3 || lenis.isScrolling) return;
+  const f = p - Math.floor(p);
+  if (f > 0.5 && f < 0.98) { idle = -9; goTo(f > 0.7 ? Math.ceil(p) : Math.floor(p) + 0.4); }
 }
-btnMotion.addEventListener('click', () => setReduced(!state.reduced));
-if (state.reduced) btnMotion.setAttribute('aria-pressed', 'true');
 
-// ---------------------------------------------------------------- arranque
-const bar = $('#load-bar'), enterBtn = $('#enter');
-(async () => {
-  bar.style.width = '30%';
-  applyFrame(0, 0);
-  await new Promise((r) => requestAnimationFrame(r));
-  bar.style.width = '70%';
-  renderer.compile(scene, camera);
-  composer.render();
-  bar.style.width = '100%';
-  enterBtn.disabled = false;
-  enterBtn.focus({ preventScroll: true });
-  window.__asc = { state, setP: (p) => { state.pT = state.pS = p; }, stats: world.stats, world, scene, renderer, U };
-  if (params.has('p')) enter(true);
-})();
-function enter(skip = false) {
-  if (state.phase !== 'gate') return;
-  $('#gate').classList.add('out');
-  document.body.classList.add('in');
-  if (skip) { $('#doors').classList.add('gone'); } else {
-    sound.ding();
-    setTimeout(() => document.body.classList.add('open'), state.reduced ? 0 : 500);
-    setTimeout(() => $('#doors').classList.add('gone'), 3000);
+// proyectos
+const dlg = $('#proj');
+document.addEventListener('click', (e) => {
+  const c = e.target.closest('[data-proj]'); if (!c) return;
+  const pr = FIDI.projects[+c.dataset.proj];
+  dlg.querySelector('.proj-kind').textContent = pr.kind + (pr.sub ? ` · ${pr.sub}` : '');
+  dlg.querySelector('h3').textContent = pr.title;
+  dlg.querySelector('.proj-text').textContent = pr.text;
+  dlg.showModal(); lenis.stop();
+});
+dlg.addEventListener('close', () => lenis.start());
+dlg.querySelector('.close').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+if (FINE && !RM) VanillaTilt.init(document.querySelectorAll('.now'), { max: 6, speed: 900, glare: true, 'max-glare': 0.15, perspective: 900 });
+
+const mouse = [0, 0], mT = [0, 0];
+if (FINE && !RM) addEventListener('pointermove', (e) => { mT[0] = e.clientX / innerWidth * 2 - 1; mT[1] = -(e.clientY / innerHeight * 2 - 1); });
+
+// ───────── bucle
+const state = { A: null, B: null, focA: [0.5, 0.5], focB: [0.5, 0.5], t: 0, push: 0, time: 0, cloudA: 1, cloudB: 1, same: 0, z0A: 1, z0B: 1, dimA: 0, dimB: 0, rm: RM ? 1 : 0, ready: 0, haze: 1, mouse };
+let last = performance.now(), t0 = 1e12, started = false, dpr = Math.min(devicePixelRatio || 1, MOBILE ? 1.5 : 1.75), fa = 0, fn = 0;
+const shade = $('#shade'), cue = $('#cue'), mini = $('#mini');
+const route = mapSvg.querySelector('.m-route'), shoreP = mapSvg.querySelector('.m-shore');
+const miniRoute = miniSvg.querySelector('.m-route');
+const DW = 0.5;
+
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  lenis.raf(now);
+  if (started && !RM) settle(dt);
+  mouse[0] += (mT[0] - mouse[0]) * Math.min(1, dt * 3); mouse[1] += (mT[1] - mouse[1]) * Math.min(1, dt * 3);
+
+  const i = Math.min(N - 2, Math.floor(p)), f = p - i;
+  const a = SCENES[i], b = SCENES[i + 1];
+  const t = p >= N - 1 ? 1 : (RM ? (f > 0.75 ? 1 : 0) : smooth(DW, 1, f));
+  Object.assign(state, {
+    A: tex[a.img], B: tex[b.img] || tex[a.img], focA: a.focus, focB: b.focus, t,
+    push: Math.min(1, f / DW), time: now / 1000, same: a.img === b.img ? 1 : 0,
+    z0A: a.z0, z0B: b.z0, cloudA: a.cloud, cloudB: b.cloud, dimA: a.dim, dimB: b.dim,
+  });
+  // en la portada, las nubes empiezan a abrirse ya mientras lees
+  if (i === 0) state.cloudA = 0.5 + 0.28 * Math.exp(-Math.max(0, now - t0) / 1400) - 0.18 * smooth(0, DW, f);
+  state.ready += ((started ? 1 : 0) - state.ready) * Math.min(1, dt * 1.4);
+  if (G) {
+    G.resize(dpr); G.draw(state);
+    fa += dt; fn++; if (fa > 2) { if (fn / fa < 40 && dpr > 1) dpr = Math.max(1, dpr - 0.25); fa = fn = 0; }
   }
-  state.phase = 'live';
-  document.body.classList.remove('locked');
-  if (params.has('p')) { const p = parseFloat(params.get('p')); state.pS = state.pT = p; window.scrollTo(0, p * maxScroll()); }
-  startLenis();
+
+  // texto visible en el tramo de «estar» de cada escena
+  const near = f < DW + 0.06 ? i : (f > 0.9 ? i + 1 : -1);
+  sceneEls.forEach((el, k) => {
+    const on = started && (k === near || (p >= N - 1 && k === N - 1));
+    if (el._on !== on) { el._on = on; el.classList.toggle('on', on); }
+    el.style.setProperty('--d', (p - k).toFixed(4));
+  });
+  const cur = Math.round(p);
+  document.body.dataset.scene = SCENES[cur].type;
+  shade.style.opacity = near === -1 ? 0.3 : 1;
+  cue.classList.toggle('on', started && p < 0.05);
+
+  // plano grande: se dibuja al llegar y vuela hacia la estación 01 al salir
+  const mi = SCENES.findIndex((s) => s.type === 'map');
+  const dm = p - mi;
+  const draw = smooth(-0.85, -0.05, dm);
+  shoreP.style.strokeDashoffset = 1 - draw;
+  route.style.strokeDashoffset = 1 - smooth(-0.35, 0.3, dm) * 0.06;
+  const out = smooth(DW + 0.02, 0.95, dm);
+  const fx = MAP.stations[0][0] / MAP.W, fy = MAP.stations[0][1] / MAP.H;
+  mapBig.style.transformOrigin = `${fx * 100}% ${fy * 100}%`;
+  mapBig.style.transform = `scale(${1 + out * 3.2})`;
+  mapBig.style.opacity = (1 - smooth(DW + 0.15, 0.85, dm)).toFixed(3);
+
+  // mini plano (estaciones)
+  const inSt = SCENES[cur].type === 'station' && p > N - 1 - 0.6;
+  mini.classList.toggle('on', started && inSt);
+  miniRoute.style.strokeDashoffset = 1 - 0.06;
+  miniSvg.querySelectorAll('.stn').forEach((g, k) => g.classList.toggle('cur', k === 0));
+  mapSvg.querySelectorAll('.stn').forEach((g, k) => g.classList.toggle('lit', dm > -0.55 + k * 0.08));
+
+  requestAnimationFrame(frame);
 }
-enterBtn.addEventListener('click', () => enter());
 
-// ---------------------------------------------------------------- bucle
-const clock = new THREE.Clock();
-let frames = 0, slow = 0, lastCheck = 0;
-function loop() {
-  requestAnimationFrame(loop);
-  const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
-  U.uTime.value = t; finish.uniforms.uTime.value = t;
-  lenis?.raf(t * 1000);
-  if (state.phase === 'live' && !params.has('shot')) {
-    const ms = maxScroll();
-    state.pT = ms > 0 ? Math.min(1, Math.max(0, scrollY / ms)) : 0;
-  }
-  if (state.reduced && state.phase === 'live') {
-    const target = STOPS[nearestIdx(state.pT)];
-    if (Math.abs(target - state.pS) > 1e-4 && !state.cutting) {
-      state.cutting = true;
-      $('#gl').style.transition = 'opacity .35s'; $('#gl').style.opacity = '0';
-      setTimeout(() => { state.pS = target; $('#gl').style.opacity = '1'; state.cutting = false; }, 380);
-    }
-  } else {
-    state.pS += (state.pT - state.pS) * (1 - Math.exp(-dt * 4.2));
-  }
-  applyFrame(state.pS, t);
-
-  // planta actual, llegada y aguja
-  const fF = Math.min(MAXF, floorAtY(rig.y) + 0) ;
-  const exactF = Math.max(0, (rig.y - 0.9) / FLOOR_H);
-  let idx = -1;
-  STOPS.forEach((s, i) => { if (Math.abs(state.pS - s) < 0.028) idx = i; });
-  if (state.phase !== 'live') idx = -1;
-  setFloor(idx);
-  setDial(Math.min(MAXF, exactF), idx);
-  if (idx >= 0 && idx !== state.arrived && Math.abs(state.pS - STOPS[idx]) < 0.006) { state.arrived = idx; sound.ding(); }
-  if (idx < 0 && Math.abs(state.pS - STOPS[state.arrived]) > 0.05) state.arrived = -1;
-  sound.motion(rig.speed * Math.abs(state.pT - state.pS) * 40);
-  const next = FLOORS[Math.min(FLOORS.length - 1, nearestIdx(state.pS) + 1)];
-  $('#hint span').textContent = nearestIdx(state.pS) === FLOORS.length - 1 ? 'Has llegado arriba' : `Desliza · siguiente: ${next.name}`;
-  void fF;
-
-  composer.render(dt);
-
-  if (state.phase === 'live') {
-    frames++; if (dt > 1 / 40) slow++;
-    if (t - lastCheck > 3) {
-      if (frames > 30 && slow / frames > 0.5) {
-        if (dpr > 1) { dpr = Math.max(1, dpr - 0.25); renderer.setPixelRatio(dpr); composer.setPixelRatio(dpr); onResize(); }
-        else if (sun.castShadow) sun.castShadow = false;
-      }
-      frames = slow = 0; lastCheck = t;
-    }
-  }
+// ───────── arranque
+const bar = $('#ld-bar');
+async function boot() {
+  bar.style.transform = 'scaleX(.15)';
+  await load('ciudad');
+  bar.style.transform = 'scaleX(1)';
+  await new Promise((r) => setTimeout(r, Q.has('shot') ? 0 : 350));
+  document.body.classList.add('ready');
+  started = true; t0 = Q.has('shot') ? -1e9 : performance.now();
+  if (Q.has('p')) { const v = +Q.get('p'); lenis.scrollTo(v * UNIT(), { immediate: true }); p = v; if (Q.has('shot')) state.ready = 1; }
+  SCENES.forEach((s) => load(s.img));
 }
-loop();
+addEventListener('resize', () => { sizeTrack(); lenis.resize(); });
+requestAnimationFrame(frame);
+boot();
+window.__alt = { setP: (v) => { lenis.scrollTo(v * UNIT(), { immediate: true }); p = v; }, loaded: () => Object.keys(tex).length };

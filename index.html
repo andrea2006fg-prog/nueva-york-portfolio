@@ -1,65 +1,49 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ascenso — Portfolio</title>
-<meta name="description" content="Portfolio inmersivo: un ascensor de cristal que sube planta a planta por un rascacielos de Nueva York, del atardecer a la noche. Finanzas, inversión y dirección creativa.">
-<meta name="theme-color" content="#0b0b0d">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400;1,6..96,500&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./src/style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Andrea Fuentes · Portfolio</title>
+  <meta name="description" content="Publicidad, estrategia y finanzas. Un recorrido por Nueva York en cinco estaciones." />
+  <meta name="theme-color" content="#14110f" />
+  <link rel="preload" as="image" href="./img/ciudad.webp" type="image/webp" />
 </head>
 <body>
-<canvas id="gl" aria-hidden="true"></canvas>
-<div id="grade" aria-hidden="true"></div>
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div id="shade" aria-hidden="true"></div>
 
-<!-- Entrada -->
-<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-name">
-  <div class="gate-in">
-    <p class="gate-kicker">Portfolio · <span data-site="city"></span></p>
-    <h1 id="gate-name" data-site="name"></h1>
-    <p class="gate-role" data-site="role"></p>
-    <div class="gate-load" aria-live="polite"><span id="load-bar"></span></div>
-    <button id="enter" class="btn-brass" disabled><span>Llamar al ascensor</span></button>
-    <p class="gate-note">Mejor con sonido · <button id="gate-sound" class="link">activar</button></p>
+  <div id="loader" aria-hidden="true">
+    <div class="ld-line"><i id="ld-bar"></i></div>
   </div>
-</div>
-<div id="doors" aria-hidden="true"><div class="door l"></div><div class="door r"></div></div>
 
-<!-- Interfaz fija -->
-<header class="top">
-  <a class="brand" href="#" id="home"><span data-site="name"></span></a>
-  <div class="top-r">
-    <button id="btn-sound" class="chip" aria-pressed="false">Sonido <i></i></button>
-    <button id="btn-motion" class="chip" aria-pressed="false">Menos movimiento</button>
-  </div>
-</header>
+  <header class="top">
+    <a class="brand" href="#" data-go="0">Andrea Fuentes</a>
+    <nav class="top-nav">
+      <button data-go="2">The journey</button>
+      <button data-go="3">Proyectos</button>
+      <button class="chip" data-go="contact">Let's connect</button>
+    </nav>
+  </header>
 
-<div id="dial" aria-hidden="true">
-  <svg viewBox="-120 -112 240 124" id="dial-svg"></svg>
-  <div class="dial-num"><b id="floor-num">L</b><span id="floor-name">Vestíbulo</span></div>
-</div>
+  <main id="scenes"></main>
 
-<nav id="panel" aria-label="Plantas"></nav>
+  <aside id="mini" aria-label="Estaciones">
+    <div id="mini-map"></div>
+    <div class="mini-txt"><span id="mini-n">01</span><span id="mini-name">Financial District</span></div>
+  </aside>
 
-<div id="floors"></div>
-<div id="ticker" aria-hidden="true"><div class="tk-in"></div></div>
-<p id="hint"><span>Desliza para subir</span><i></i></p>
+  <div id="cue" aria-hidden="true"><span>Desliza</span><i></i></div>
+  <div id="toast" role="status" hidden></div>
+  <div id="track" aria-hidden="true"></div>
 
-<main id="track" aria-hidden="true"></main>
+  <dialog id="proj" aria-labelledby="proj-title">
+    <button class="close" aria-label="Cerrar">×</button>
+    <p class="proj-kind"></p>
+    <h3 id="proj-title"></h3>
+    <p class="proj-text"></p>
+    <p class="proj-todo">Aquí irá la descripción del proyecto, qué hiciste y el resultado, con imágenes o PDF.</p>
+  </dialog>
 
-<dialog id="proj" aria-labelledby="pj-title">
-  <form method="dialog"><button class="x" aria-label="Cerrar">×</button></form>
-  <p class="pj-kind" id="pj-kind"></p>
-  <h3 id="pj-title"></h3>
-  <p id="pj-text"></p>
-  <ul id="pj-points"></ul>
-  <p class="pj-sample" id="pj-sample">Proyecto de ejemplo: sustitúyelo por el tuyo.</p>
-</dialog>
-
-<div id="nogl" hidden><p>Tu navegador no puede mostrar la ciudad en 3D. Aquí tienes el contenido.</p></div>
-<script type="module" src="./src/main.js"></script>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
