@@ -238,7 +238,8 @@ async function startPhotoreal() {
   hazeify(glowMat);
   pr = createPhotoreal({ renderer, camera, scene, apiKey: GKEY, ionToken: IONKEY, mobile, shadows: !mobile });
   setClassic(false);
-  world.water.position.y = 0.12;
+  // Google ya trae su propia agua; la nuestra inundaba muelles y orillas bajas
+  world.water.visible = false;
   applyFrame(0, 0);
   const t0 = performance.now();
   // esperamos a que la primera vista esté descargada (máx. 35 s)
@@ -254,7 +255,7 @@ async function startPhotoreal() {
     // sin acceso (clave inválida, cuota, red): volvemos a la ciudad dibujada
     console.warn('Google 3D Tiles no disponible; usando la ciudad dibujada.', pr.failed);
     pr.root.removeFromParent(); pr.tiles.dispose(); pr = null; photoreal = false;
-    setClassic(true); world.water.position.y = 0;
+    setClassic(true); world.water.visible = true;
     document.body.classList.remove('photo');
     return;
   }
@@ -394,7 +395,7 @@ function applyFrame(p, introK = 1) {
   U.uNight.value = A.night;
   U.uClouds.value.copy(A.clouds);
   scene.fog.color.copy(A.fog);
-  scene.fog.density = A.fogD;
+  scene.fog.density = A.fogD * (pr ? 0.55 : 1);
   renderer.toneMappingExposure = A.exp;
   bloom.strength = A.bloom;
   bloom.threshold = 0.9 + (1 - A.night) * 0.15;
@@ -412,10 +413,16 @@ function applyFrame(p, introK = 1) {
   hemi.intensity = 0.45 + A.night * 0.35;
   // gradación de la ciudad fotográfica: la foto es de mediodía; la tiñen el cielo y el sol de cada hora
   {
-    const a = A.amb, l = 0.3 * a.r + 0.59 * a.g + 0.11 * a.b + 1e-5;
-    PU.uPAmb.value.setRGB(a.r * 0.55 + l * 0.12, a.g * 0.55 + l * 0.12, a.b * 0.55 + l * 0.12);
-    PU.uPAmb.value.r += 0.018 * A.night; PU.uPAmb.value.g += 0.02 * A.night; PU.uPAmb.value.b += 0.03 * A.night;
-    PU.uDirK.value = 0.42;
+    // luminosidad del ambiente según la altura del sol (no la física pura: la foto ya trae su sombreado)
+    const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const lum = 0.07 + 0.71 * sm(-9, 14, A.elev);
+    // tono: solo un 35 % del color del cielo, para que la foto conserve sus colores
+    const a = A.top, l = 0.3 * a.r + 0.59 * a.g + 0.11 * a.b + 1e-5;
+    const tint = (c) => 1 + ((c / l) - 1) * 0.35;
+    PU.uPAmb.value.setRGB(lum * tint(a.r), lum * tint(a.g), lum * tint(a.b));
+    PU.uPAmb.value.r += 0.02 * A.night; PU.uPAmb.value.g += 0.025 * A.night; PU.uPAmb.value.b += 0.04 * A.night;
+    // sol bajo: más peso a la luz directa (fachadas doradas, sombras largas)
+    PU.uDirK.value = 0.35 + 0.3 * (1 - sm(5, 30, A.elev));
   }
   if (world) {
     world.sky.position.copy(camera.position);
