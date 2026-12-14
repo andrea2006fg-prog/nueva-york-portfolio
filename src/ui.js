@@ -1,173 +1,137 @@
-import * as THREE from 'three';
-import { BARRIOS, PROJECTS } from './data.js';
-import { toLatLon } from './geo.js';
-import { camAt } from './timeline.js';
+import { SITE, FLOORS, PROJECTS } from './content.js';
 
-const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const byHood = Object.fromEntries(BARRIOS.map(b => [b.id, b]));
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// ---------------------------------------------------------------- capítulos
-export function buildChapters() {
-  const host = $('#chapters');
-  host.insertAdjacentHTML('beforeend', BARRIOS.map(b => {
-    const n = PROJECTS.filter(p => p.barrio === b.id).length;
-    return `<section class="chapter" id="ch-${b.id}" data-range="${b.range}" style="--c:${b.accent}">
-      <p class="eyebrow">${esc(b.hour)} · ${esc(b.coords)}</p>
-      <h2>${esc(b.name)}</h2>
-      <p>${esc(b.line)}</p>
-      <span class="count">${n} proyectos en este barrio</span>
-    </section>`;
-  }).join(''));
-  const list = [...host.querySelectorAll('.chapter')].map(el => ({ el, range: el.dataset.range.split(',').map(Number) }));
-  return (p) => { for (const c of list) c.el.classList.toggle('on', p >= c.range[0] && p < c.range[1] - (c.el.id === 'ch-ts' ? 0.035 : 0)); };
+export function fillSite() {
+  document.querySelectorAll('[data-site]').forEach((el) => { el.textContent = SITE[el.dataset.site] || ''; });
+  document.title = `${SITE.name} — Portfolio`;
 }
 
-// ---------------------------------------------------------------- minimapa
-export function buildMap(onGo, outline) {
-  const svg = $('#map');
-  const R = (x, z) => [x, z];
-  const isl = outline.map(([x, z]) => R(x, z));
-  const P = new THREE.Vector3(), L = new THREE.Vector3();
-  const route = [];
-  for (let i = 0; i <= 240; i++) { camAt(i / 240, P, L); route.push(R(P.x, P.z)); }
-  const pts = isl.filter(p => p[1] > -700).concat(route.slice(6));
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const size = Math.max(x1 - x0, y1 - y0) + 20;
-  svg.setAttribute('viewBox', `${(x0 + x1) / 2 - size / 2} ${(y0 + y1) / 2 - size / 2} ${size} ${size}`);
-  const d = (arr) => 'M' + arr.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
-  const stops = BARRIOS.map(b => { camAt(b.station, P, L); return R(L.x * 0.5 + P.x * 0.5, L.z * 0.5 + P.z * 0.5); });
-  svg.innerHTML = `<path class="land" d="${d(isl)}Z"/>
-    <path class="route" d="${d(route)}"/>
-    <path class="done" id="map-done" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" d="${d(route)}"/>
-    ${stops.map(s => `<circle class="stop" r="${size / 70}" cx="${s[0]}" cy="${s[1]}"/>`).join('')}
-    <circle class="me" id="map-me" r="${size / 45}" cx="0" cy="0"/>`;
-  const ol = $('#stops');
-  ol.innerHTML = BARRIOS.map(b => `<li><button data-id="${b.id}">${esc(b.name)}</button></li>`).join('');
-  ol.addEventListener('click', e => { const b = e.target.closest('button'); if (b) onGo(byHood[b.dataset.id]); });
-  const done = $('#map-done'), me = $('#map-me'), btns = [...ol.querySelectorAll('button')];
-  return (p, camPos) => {
-    done.setAttribute('stroke-dashoffset', (1 - p).toFixed(4));
-    const [x, y] = R(camPos.x, camPos.z);
-    me.setAttribute('cx', x.toFixed(1)); me.setAttribute('cy', y.toFixed(1));
-    const cur = currentHood(p);
-    btns.forEach(b => b.setAttribute('aria-current', String(cur && b.dataset.id === cur.id)));
+function extraHTML(f) {
+  const e = f.extra || {};
+  if (e.type === 'hint') return `<span class="hint-line">${esc(e.value)}</span>`;
+  if (e.type === 'tags') return `<ul class="tags">${e.value.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  if (e.type === 'projects') return `<ul class="rows">${e.value.map((id) => { const p = PROJECTS[id]; return `<li><button data-pj="${esc(id)}"><span class="k">${esc(p.kind)}</span><span class="t">${esc(p.title)}</span><span class="y">${esc(p.year)}</span></button></li>`; }).join('')}</ul>`;
+  if (e.type === 'timeline') return `<ul class="tl">${e.value.map(([d, w, o]) => `<li><span class="d">${esc(d)}</span><span class="w">${esc(w)}<span class="o">${esc(o)}</span></span></li>`).join('')}</ul>`;
+  if (e.type === 'goals') return `<ol class="goals">${e.value.map((g) => `<li>${esc(g)}</li>`).join('')}</ol>`;
+  if (e.type === 'contact') return `<div class="contact">
+      <a class="btn-brass" href="mailto:${esc(SITE.email)}">Escríbeme</a>
+      <button class="chip" id="copy-mail">Copiar correo</button>
+      <a class="chip" href="${esc(SITE.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>
+      <a class="chip" href="${esc(SITE.instagram)}" target="_blank" rel="noopener">Instagram</a>
+      <p class="mail">${esc(SITE.email)}</p>
+      <button class="link" id="go-down">Volver al vestíbulo</button>
+    </div>`;
+  return '';
+}
+
+// títulos con <br> y <em> definidos en content.js (texto propio, no de terceros)
+const rich = (s) => esc(s).replace(/&lt;br&gt;/g, '<br>').replace(/&lt;(\/?)em&gt;/g, '<$1em>');
+
+export function buildFloors(onGo) {
+  const host = $('#floors');
+  host.innerHTML = FLOORS.map((f, i) => `
+    <section class="floor${f.id === 'azotea' ? ' big' : ''}" id="fl-${f.id}" aria-labelledby="h-${f.id}">
+      <p class="eyebrow">${esc(f.eyebrow)}</p>
+      <h2 id="h-${f.id}">${rich(f.title)}</h2>
+      <p class="lead">${esc(f.text)}</p>
+      <div class="extra">${extraHTML(f)}</div>
+    </section>`).join('');
+  const els = FLOORS.map((f) => $('#fl-' + f.id));
+  // panel de botones (de arriba abajo, como en un ascensor)
+  const panel = $('#panel');
+  panel.innerHTML = FLOORS.map((f, i) => ({ f, i })).reverse().map(({ f, i }) => `<button class="fl" data-i="${i}" aria-label="Ir a ${esc(f.name)}">${esc(f.label)}<span class="tip">${esc(f.name)}</span></button>`).join('');
+  panel.addEventListener('click', (e) => { const b = e.target.closest('.fl'); if (b) onGo(+b.dataset.i); });
+  const btns = [...panel.querySelectorAll('.fl')].sort((a, b) => a.dataset.i - b.dataset.i);
+  let cur = -2;
+  return (idx) => {
+    if (idx === cur) return;
+    cur = idx;
+    els.forEach((el, i) => el.classList.toggle('on', i === idx));
+    btns.forEach((b, i) => { b.classList.toggle('on', i === idx); b.setAttribute('aria-current', i === idx ? 'true' : 'false'); });
+    $('#ticker').classList.toggle('on', idx >= 0 && FLOORS[idx].id === 'mercados');
   };
 }
 
-export function currentHood(p) { return BARRIOS.find(b => p >= b.range[0] && p < b.range[1]) || null; }
-export function nextHood(p) { return BARRIOS.find(b => b.range[0] > p) || null; }
-
-// ---------------------------------------------------------------- HUD
-export function makeHUD() {
-  const clock = $('#clock'), hood = $('#hood'), coords = $('#coords');
-  let lastMin = -1, lastHood = '', lastC = '';
-  return (p, hour, camPos) => {
-    const m = Math.floor(hour * 60);
-    if (m !== lastMin) { lastMin = m; clock.textContent = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
-    const h = currentHood(p), n = nextHood(p);
-    const label = p < 0.03 ? 'Bahía de Nueva York' : h ? h.name : n ? `Hacia ${n.name}` : 'Times Square';
-    if (label !== lastHood) {
-      lastHood = label; hood.textContent = label;
-      document.documentElement.style.setProperty('--accent', (h || n || BARRIOS[4]).accent);
-    }
-    const [la, lo] = toLatLon(camPos.x, camPos.z);
-    const c = `${la.toFixed(4)}° N · ${Math.abs(lo).toFixed(4)}° O`;
-    if (c !== lastC) { lastC = c; coords.textContent = c; }
-  };
+export function buildTicker() {
+  const items = [['DISCIPLINA', '▲'], ['CRITERIO', '▲'], ['CURIOSIDAD', '▲'], ['CREATIVIDAD', '▲'], ['CONSTANCIA', '▲'], ['AMBICIÓN', '▲ ∞'], ['MIEDO', '▼'], ['EXCUSAS', '▼ 0']];
+  const one = items.map(([k, v]) => `<span><b>${k}</b><em${v.startsWith('▼') ? ' style="color:#e07a6a"' : ''}>${v}</em></span>`).join('');
+  $('#ticker .tk-in').innerHTML = one + one;
 }
 
-// ---------------------------------------------------------------- pegatinas
-export function makeStickers(topAt, openProject) {
-  const host = $('#stickers');
-  const items = PROJECTS.map((pj, i) => {
-    const a = pj.anchor;
-    const anchor = a.length === 3 ? new THREE.Vector3(...a) : new THREE.Vector3(a[0], topAt(a[0], a[1]) + 0.4, a[1]);
-    const el = document.createElement('button');
-    el.className = 'sticker';
-    el.dataset.shape = pj.shape;
-    el.setAttribute('aria-label', `${pj.title}, ${pj.kind}. Abrir proyecto`);
-    el.innerHTML = `<span class="s" style="--c:${pj.color};--r:${(i % 2 ? 1 : -1) * (2 + (i * 37) % 5)}deg"><b>${esc(pj.title)}</b><small>${esc(pj.kind)} · ${pj.year}</small></span><i class="pin"></i>`;
-    el.addEventListener('click', () => openProject(pj, anchor));
-    host.appendChild(el);
-    return { pj, el, s: el.firstElementChild, anchor, range: byHood[pj.barrio].range, x: -999, y: -999, on: false };
-  });
-  const v = new THREE.Vector3(), cs = new THREE.Vector3();
-  const small = matchMedia('(max-width: 760px)');
-  const fn = (camera, p, dt, mouse, reduced) => {
-    const w = innerWidth, h = innerHeight;
-    const vis = [];
-    for (const it of items) {
-      cs.copy(it.anchor).applyMatrix4(camera.matrixWorldInverse);
-      v.copy(it.anchor).project(camera);
-      const inRange = p > it.range[0] + 0.012 && p < it.range[1] - 0.012;
-      const inView = cs.z < -2 && Math.abs(v.x) < 0.9 && v.y < 0.82 && v.y > -0.7;
-      const on = inRange && inView;
-      if (on !== it.on) {
-        it.on = on; it.el.classList.toggle('on', on);
-        if (on) { it.x = -999; it.bw = it.s.offsetWidth; it.bh = it.s.offsetHeight; }
-      }
-      if (!on) continue;
-      const dist = -cs.z;
-      const depth = Math.min(1, 30 / dist);
-      it.k = Math.max(0.6, Math.min(small.matches ? 0.78 : 1.05, 45 / dist));
-      it.tx = (v.x * 0.5 + 0.5) * w + (reduced ? 0 : mouse.x * 10 * depth);
-      it.ty = (-v.y * 0.5 + 0.5) * h + (reduced ? 0 : mouse.y * 6 * depth);
-      it.lift = 0;
-      vis.push(it);
-    }
-    // evita que dos pegatinas se pisen: la más alejada sube
-    vis.sort((a, b) => b.ty - a.ty);
-    for (let i = 1; i < vis.length; i++) for (let j = 0; j < i; j++) {
-      const a = vis[i], b = vis[j];
-      const ax = a.tx, ay = a.ty - a.lift - 26, bx = b.tx, by = b.ty - b.lift - 26;
-      const ow = (a.bw * a.k + b.bw * b.k) / 2 + 8, oh = (a.bh * a.k + b.bh * b.k) / 2 + 8;
-      const dx = Math.abs(ax - bx), dyc = Math.abs((ay - a.bh * a.k / 2) - (by - b.bh * b.k / 2));
-      if (dx < ow && dyc < oh) a.lift += oh - dyc;
-    }
-    for (const it of vis) {
-      const ty = it.ty - it.lift;
-      if (it.x === -999 || reduced) { it.x = it.tx; it.y = ty; it.l = it.lift; }
-      else { const k = 1 - Math.exp(-dt * 14); it.x += (it.tx - it.x) * k; it.y += (ty - it.y) * k; it.l += (it.lift - it.l) * k; }
-      it.s.style.setProperty('--k', it.k.toFixed(3));
-      it.el.style.setProperty('--pin', (26 + it.l).toFixed(1) + 'px');
-      it.el.style.transform = `translate3d(${it.x.toFixed(1)}px, ${it.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 26px))`;
-    }
-  };
-  fn.items = items;
-  return fn;
-}
-
-// ---------------------------------------------------------------- diálogos
-export function makeDialogs(onOpen, onClose, onGo) {
-  const pjD = $('#project'), lsD = $('#lista');
-  for (const d of [pjD, lsD]) {
-    d.setAttribute('data-lenis-prevent', '');
-    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
-    d.addEventListener('close', onClose);
+// Indicador de aguja (como los de los ascensores antiguos)
+export function buildDial(maxFloor) {
+  const svg = $('#dial-svg');
+  const R = 96;
+  const ang = (n) => Math.PI + (n / maxFloor) * Math.PI;
+  let s = `<path class="arc" d="M ${-R} 0 A ${R} ${R} 0 0 1 ${R} 0"/>`;
+  for (let n = 0; n <= maxFloor; n += 3) {
+    const a = ang(n), major = FLOORS.some((f) => Math.abs(f.n - n) < 1.5);
+    const r1 = R - (major ? 9 : 5);
+    s += `<line class="tick${major ? ' major' : ''}" x1="${(Math.cos(a) * R).toFixed(1)}" y1="${(Math.sin(a) * R).toFixed(1)}" x2="${(Math.cos(a) * r1).toFixed(1)}" y2="${(Math.sin(a) * r1).toFixed(1)}"/>`;
   }
-  const openProject = (pj) => {
-    const b = byHood[pj.barrio];
-    $('#pj-cover').style.background = `linear-gradient(160deg, ${pj.color} 0%, ${b.accent} 55%, #15131a 140%)`;
-    $('#pj-cover').innerHTML = `<b>${esc(pj.title)}</b>`;
-    $('#pj-meta').textContent = `${pj.kind} · ${b.name}`;
-    $('#pj-title').textContent = pj.title;
-    $('#pj-text').textContent = pj.text;
-    $('#pj-role').textContent = pj.role;
-    $('#pj-year').textContent = pj.year;
-    $('#pj-hood').textContent = `${b.name}, ${b.hour}`;
-    if (lsD.open) lsD.close();
-    onOpen();
-    pjD.showModal();
-  };
-  $('#ls-body').innerHTML = BARRIOS.map(b => `<div class="ls-hood"><h3>${esc(b.name)} <small>${esc(b.hour)}</small></h3><ul>${
-    PROJECTS.filter(p => p.barrio === b.id).map(p => `<li><button data-pj="${p.id}">${esc(p.title)} <span>${esc(p.kind)} · ${p.year}</span></button></li>`).join('')
-  }</ul></div>`).join('');
-  $('#ls-body').addEventListener('click', e => {
-    const bt = e.target.closest('[data-pj]');
-    if (bt) { const pj = PROJECTS.find(p => p.id === bt.dataset.pj); openProject(pj); }
+  FLOORS.forEach((f, i) => {
+    const a = ang(f.n), rr = R + 11;
+    s += `<text data-i="${i}" x="${(Math.cos(a) * rr).toFixed(1)}" y="${(Math.sin(a) * rr).toFixed(1)}">${esc(f.label)}</text>`;
   });
-  const openList = () => { onOpen(); lsD.showModal(); };
-  return { openProject, openList, anyOpen: () => pjD.open || lsD.open };
+  s += `<g id="needle"><line x1="0" y1="0" x2="${-(R - 14)}" y2="0"/><circle r="5"/></g>`;
+  svg.innerHTML = s;
+  const needle = $('#needle'), num = $('#floor-num'), name = $('#floor-name');
+  const texts = [...svg.querySelectorAll('text')];
+  let lastN = -1, lastI = -2;
+  return (floorF, idx) => {
+    needle.setAttribute('transform', `rotate(${((floorF / maxFloor) * 180).toFixed(2)})`);
+    const n = Math.round(floorF);
+    if (n !== lastN) { lastN = n; num.textContent = n === 0 ? 'L' : n >= maxFloor ? 'R' : String(n); }
+    if (idx !== lastI) { lastI = idx; texts.forEach((t, i) => t.classList.toggle('on', i === idx)); name.textContent = idx >= 0 ? FLOORS[idx].name : 'Subiendo'; }
+  };
+}
+
+export function makeProjectDialog(onOpen, onClose) {
+  const d = $('#proj');
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pj]');
+    if (!b) return;
+    const p = PROJECTS[b.dataset.pj];
+    $('#pj-kind').textContent = `${p.kind} · ${p.year}`;
+    $('#pj-title').textContent = p.title;
+    $('#pj-text').textContent = p.text;
+    $('#pj-points').innerHTML = p.points.map((x) => `<li>${esc(x)}</li>`).join('');
+    $('#pj-sample').hidden = !p.sample;
+    onOpen(); d.showModal();
+  });
+  d.addEventListener('close', onClose);
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+}
+
+// Sonido: «ding» de llegada y un leve zumbido mientras sube (sintetizados, sin archivos)
+export function makeSound() {
+  let ctx = null, on = false, hum = null, humGain = null;
+  const ensure = () => {
+    if (ctx) return ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    hum = ctx.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = 55;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 180;
+    humGain = ctx.createGain(); humGain.gain.value = 0;
+    hum.connect(lp); lp.connect(humGain); humGain.connect(ctx.destination); hum.start();
+    return ctx;
+  };
+  return {
+    get on() { return on; },
+    toggle(v = !on) { on = v; if (on) { ensure(); ctx?.resume(); } else humGain && humGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1); return on; },
+    ding() {
+      if (!on || !ensure()) return;
+      const t = ctx.currentTime;
+      [[1318.5, 0], [1046.5, 0.32]].forEach(([f, dt]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0, t + dt); g.gain.linearRampToValueAtTime(0.16, t + dt + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 1.6);
+        o.connect(g); g.connect(ctx.destination); o.start(t + dt); o.stop(t + dt + 1.7);
+      });
+    },
+    motion(speed) { if (on && humGain) humGain.gain.setTargetAtTime(Math.min(0.035, Math.abs(speed) * 0.0025), ctx.currentTime, 0.25); },
+  };
 }

@@ -2,28 +2,13 @@
 // (Rayleigh + Mie, una sola dispersión). El mismo modelo se evalúa en GLSL para el cielo
 // y aquí en JS para obtener el color de la luz del sol, el ambiente y la bruma.
 import * as THREE from 'three';
-import { LAT0, LON0 } from './geo.js';
 
 export const ATMO = { R0: 6371e3, RA: 6471e3, BR: [5.8e-6, 13.5e-6, 33.1e-6], HR: 8e3, HM: 1.2e3, G: 0.76, SUN_E: 20 };
 
-// Fecha: 10 de septiembre (horario de verano, UTC-4): amanecer ~6:35, puesta ~19:12.
-const DOY = 253, TZ = -4;
-const rad = Math.PI / 180;
-export function sunPosition(hour, out = new THREE.Vector3()) {
-  const g = (2 * Math.PI / 365) * (DOY - 1 + (hour - 12) / 24);
-  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
-  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
-  const tst = hour * 60 + eq + 4 * LON0 - 60 * TZ;
-  const ha = (tst / 4 - 180) * rad;
-  const lat = LAT0 * rad;
-  const cz = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha);
-  let el = Math.asin(Math.max(-1, Math.min(1, cz)));
-  // refracción atmosférica (aprox.) cerca del horizonte
-  el += 0.0098 * Math.max(0, 1 - Math.abs(el) / 0.1);
-  const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat)) + Math.PI;
-  // x = este, z = sur
-  out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-  return out;
+// Sol dirigido: se pone justo al fondo de la calle (Manhattanhenge), hacia -z.
+export function sunFromElevation(deg, out = new THREE.Vector3()) {
+  const e = deg * Math.PI / 180;
+  return out.set(0.02, Math.sin(e), -Math.cos(e)).normalize();
 }
 
 // ---------- modelo atmosférico en JS ----------

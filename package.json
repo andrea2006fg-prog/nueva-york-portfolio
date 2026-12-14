@@ -1,28 +1,20 @@
 {
-  "name": "nyc-portfolio",
+  "name": "ascenso",
+  "private": true,
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "engines": { "node": ">=18" },
   "dependencies": {
-    "3d-tiles-renderer": "^0.5.4",
     "lenis": "^1.1.18",
     "n8ao": "^2.1.1",
     "three": "^0.170.0"
   },
   "devDependencies": {
     "vite": "^5.4.21"
-  },
-  "type": "module",
-  "engines": {
-    "node": ">=18"
-  },
-  "private": true
+  }
 }

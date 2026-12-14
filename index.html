@@ -3,103 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nueva York — Portfolio</title>
-<meta name="claude:search" content="Portfolio inmersivo en 3D con los edificios reales de Manhattan: un vuelo continuo que avanza con el scroll, del amanecer en el Distrito Financiero a la noche en Times Square. Cinco barrios, luz que cambia con la hora y proyectos como pegatinas editoriales sobre la ciudad. Recorrido cinematográfico, web experimental tipo scrollytelling.">
-<meta name="description" content="Un recorrido aéreo por Manhattan, del amanecer a la noche, en cinco barrios.">
+<title>Ascenso — Portfolio</title>
+<meta name="description" content="Portfolio inmersivo: un ascensor de cristal que sube planta a planta por un rascacielos de Nueva York, del atardecer a la noche. Finanzas, inversión y dirección creativa.">
+<meta name="theme-color" content="#0b0b0d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@300;400;500;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400;1,6..96,500&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
-<a class="skip" href="#lista" id="skip">Saltar al índice de proyectos</a>
-
 <canvas id="gl" aria-hidden="true"></canvas>
-<div id="veil" aria-hidden="true"></div>
+<div id="grade" aria-hidden="true"></div>
 
-<!-- Pantalla de entrada -->
-<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
-  <div class="gate-inner">
-    <p class="gate-kicker">Portfolio · Diseño · Dirección de arte · 3D</p>
-    <h1 id="gate-title"><span>Nueva</span> <em>York</em></h1>
-    <p class="gate-sub">Un día entero en cinco barrios. Del primer rayo de sol sobre Wall Street a las pantallas de Times Square.</p>
-    <div class="gate-load" aria-live="polite">
-      <div class="bar"><i id="load-bar"></i></div>
-      <span id="load-txt">Preparando la ciudad…</span>
-    </div>
-    <button id="enter" class="enter" disabled>Entrar en la ciudad</button>
+<!-- Entrada -->
+<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-name">
+  <div class="gate-in">
+    <p class="gate-kicker">Portfolio · <span data-site="city"></span></p>
+    <h1 id="gate-name" data-site="name"></h1>
+    <p class="gate-role" data-site="role"></p>
+    <div class="gate-load" aria-live="polite"><span id="load-bar"></span></div>
+    <button id="enter" class="btn-brass" disabled><span>Llamar al ascensor</span></button>
+    <p class="gate-note">Mejor con sonido · <button id="gate-sound" class="link">activar</button></p>
   </div>
 </div>
+<div id="doors" aria-hidden="true"><div class="door l"></div><div class="door r"></div></div>
 
 <!-- Interfaz fija -->
-<header class="hud" id="hud">
-  <a class="brand" href="#top" id="brand">Nueva York <span>— Portfolio</span></a>
-  <div class="clock" aria-live="off">
-    <b id="clock">06:03</b>
-    <span id="hood">Bahía de Nueva York</span>
-    <small id="coords">40.6892° N · 74.0445° O</small>
+<header class="top">
+  <a class="brand" href="#" id="home"><span data-site="name"></span></a>
+  <div class="top-r">
+    <button id="btn-sound" class="chip" aria-pressed="false">Sonido <i></i></button>
+    <button id="btn-motion" class="chip" aria-pressed="false">Menos movimiento</button>
   </div>
 </header>
 
-<nav class="map" aria-label="Barrios">
-  <svg id="map" viewBox="0 0 100 100" aria-hidden="true"></svg>
-  <ol id="stops"></ol>
-</nav>
-
-<div class="tools">
-  <button id="btn-list" class="pill">Ver proyectos</button>
-  <button id="btn-motion" class="pill" aria-pressed="false">Reducir movimiento</button>
+<div id="dial" aria-hidden="true">
+  <svg viewBox="-120 -112 240 124" id="dial-svg"></svg>
+  <div class="dial-num"><b id="floor-num">L</b><span id="floor-name">Vestíbulo</span></div>
 </div>
 
-<!-- Capítulos -->
-<div id="chapters" aria-live="polite">
-  <section class="chapter intro" data-range="0,0.03" id="ch-intro">
-    <p class="eyebrow">06:03 · Bahía de Nueva York</p>
-    <h2>Amanece sobre el puerto.</h2>
-    <p>Desliza para empezar el día.</p>
-    <div class="scrollhint" aria-hidden="true"><i></i></div>
-  </section>
-</div>
+<nav id="panel" aria-label="Plantas"></nav>
 
-<div id="stickers"></div>
-
-<p id="gattr" class="gattr">Google</p>
-<section class="outro" id="outro" aria-labelledby="outro-t">
-  <h2 id="outro-t">Hablemos.</h2>
-  <p>Si tienes un proyecto que merezca una ciudad entera, escríbeme.</p>
-  <p class="mail"><a id="mail" href="mailto:hola@tuestudio.com">hola@tuestudio.com</a></p>
-  <button class="pill again" id="again">Volver al amanecer</button>
-  <p class="credit">Ciudad construida con datos de Overture Maps Foundation y © colaboradores de OpenStreetMap.</p>
-</section>
+<div id="floors"></div>
+<div id="ticker" aria-hidden="true"><div class="tk-in"></div></div>
+<p id="hint"><span>Desliza para subir</span><i></i></p>
 
 <main id="track" aria-hidden="true"></main>
 
-<!-- Ficha de proyecto -->
-<dialog id="project" aria-labelledby="pj-title">
-  <button class="close" data-close aria-label="Cerrar">×</button>
-  <div class="pj-cover" id="pj-cover"></div>
-  <div class="pj-body">
-    <p class="eyebrow" id="pj-meta"></p>
-    <h2 id="pj-title"></h2>
-    <p id="pj-text"></p>
-    <dl>
-      <dt>Rol</dt><dd id="pj-role"></dd>
-      <dt>Año</dt><dd id="pj-year"></dd>
-      <dt>Barrio</dt><dd id="pj-hood"></dd>
-    </dl>
-    <p class="note">Proyecto de ejemplo: sustitúyelo en src/data.js.</p>
-  </div>
+<dialog id="proj" aria-labelledby="pj-title">
+  <form method="dialog"><button class="x" aria-label="Cerrar">×</button></form>
+  <p class="pj-kind" id="pj-kind"></p>
+  <h3 id="pj-title"></h3>
+  <p id="pj-text"></p>
+  <ul id="pj-points"></ul>
+  <p class="pj-sample" id="pj-sample">Proyecto de ejemplo: sustitúyelo por el tuyo.</p>
 </dialog>
 
-<!-- Índice accesible -->
-<dialog id="lista" aria-labelledby="ls-title">
-  <button class="close" data-close aria-label="Cerrar">×</button>
-  <h2 id="ls-title">Proyectos</h2>
-  <p class="note" id="ls-note">Contenido de ejemplo. Cada proyecto vive en un barrio del recorrido.</p>
-  <div id="ls-body"></div>
-  <p class="note">Ciudad construida con datos de Overture Maps Foundation y © colaboradores de OpenStreetMap (ODbL).</p>
-</dialog>
-
+<div id="nogl" hidden><p>Tu navegador no puede mostrar la ciudad en 3D. Aquí tienes el contenido.</p></div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
