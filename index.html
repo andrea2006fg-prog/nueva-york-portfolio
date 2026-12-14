@@ -4,42 +4,36 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Andrea Fuentes · Portfolio</title>
-  <meta name="description" content="Publicidad, estrategia y finanzas. Un vuelo por Nueva York en cinco estaciones." />
-  <meta name="theme-color" content="#14110f" />
+  <meta name="description" content="Publicidad, estrategia y finanzas. Nueva York en cinco estaciones, unidas por un hilo rojo." />
+  <meta name="theme-color" content="#ebe4d6" />
 </head>
 <body>
-  <canvas id="gl" aria-hidden="true"></canvas>
-  <div id="shade" aria-hidden="true"></div>
-
-  <div id="loader" aria-hidden="true">
-    <p class="ld-name">Andrea Fuentes</p>
-    <div class="ld-line"><i id="ld-bar"></i></div>
-    <p class="ld-sub">New York · 5 estaciones</p>
+  <div id="view" aria-label="Mapa de Nueva York: arrastra para explorar">
+    <div id="world"></div>
   </div>
+  <div id="grain" aria-hidden="true"></div>
 
   <header class="top">
-    <a class="brand" href="#" data-go="top">Andrea Fuentes</a>
+    <button class="brand" data-go="hero">Andrea Fuentes</button>
     <nav class="top-nav">
-      <button data-go="journey">The journey</button>
-      <button data-go="projects">Proyectos</button>
-      <button class="chip" data-go="contact">Let's connect</button>
+      <button data-go="about">About</button>
+      <button data-go="map">Estaciones</button>
+      <button class="chip" data-go="end">Let's connect</button>
     </nav>
   </header>
 
-  <main id="scenes"></main>
+  <p id="hint"><span>Haz scroll o usa las flechas para seguir el hilo rojo</span><span class="h-sep"></span><span>Arrastra para explorar libremente</span></p>
 
-  <nav id="line" aria-label="Estaciones"></nav>
-  <div id="prog" aria-hidden="true"><i></i></div>
-  <div id="cue" aria-hidden="true"><span>Desliza para volar</span><i></i></div>
-  <div id="track" aria-hidden="true"></div>
-
-  <dialog id="proj" aria-labelledby="proj-title">
-    <button class="close" aria-label="Cerrar">×</button>
-    <p class="proj-kind"></p>
-    <h3 id="proj-title"></h3>
-    <p class="proj-sub"></p>
-    <p class="proj-todo">Aquí irá la descripción del proyecto: el reto, qué hiciste y el resultado, con imágenes o PDF.</p>
-  </dialog>
+  <nav id="tour" aria-label="Recorrido">
+    <button class="t-prev" aria-label="Anterior">←</button>
+    <span class="t-txt"><span class="t-n">01 / 10</span><span class="t-l">Inicio</span></span>
+    <button class="t-next" aria-label="Siguiente">→</button>
+  </nav>
+  <div id="tools">
+    <button class="t-map" aria-label="Ver el mapa entero">Mapa</button>
+    <button class="z-out" aria-label="Alejar">−</button>
+    <button class="z-in" aria-label="Acercar">+</button>
+  </div>
 
   <script type="module" src="/src/main.js"></script>
 </body>
