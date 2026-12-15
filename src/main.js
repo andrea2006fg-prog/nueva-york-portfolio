@@ -1,250 +1,125 @@
 import '@fontsource/cormorant-garamond/300.css';
-import '@fontsource/cormorant-garamond/400.css';
 import '@fontsource/cormorant-garamond/300-italic.css';
+import '@fontsource/cormorant-garamond/400.css';
 import '@fontsource/inter-tight/300.css';
 import '@fontsource/inter-tight/400.css';
 import '@fontsource/inter-tight/500.css';
-import '@fontsource/caveat/400.css';
-import '@fontsource/caveat/600.css';
-import '@fontsource/ibm-plex-mono/400.css';
 import './style.css';
-import { buildWorld } from './world.js';
+import { STATIONS } from './content.js';
+import { createFilm, createFrames } from './film.js';
+import META from './sala-fidi.json';
 
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const M = matchMedia('(max-width: 760px)').matches;
+const $ = (s) => document.querySelector(s);
+const Q = new URLSearchParams(location.search);
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FINE = matchMedia('(pointer: fine)').matches;
-const Q = new URLSearchParams(location.search);
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const ST = STATIONS[0];
 
-const view = $('#view'), world = $('#world');
-const W = buildWorld(M);
-world.innerHTML = W.html;
+// ───────── planos: el vuelo real de dron y la sala renderizada
+const SHOTS = [{ id: 'fidi', frames: 64 }, { id: 'sala-fidi', frames: META.nfr }];
+const frames = createFrames(SHOTS, './film/d');
+const film = createFilm($('#gl'));
 
-// ───────── cámara: (x,y) = punto del mundo en el centro útil de la pantalla, z = zoom
-const cam = { x: 0, y: 4300, z: 0.4 };
-let vw = innerWidth, vh = innerHeight;
-const TOPH = M ? 64 : 80, BOTH = M ? 96 : 110;
-const cy = () => (vh + TOPH - BOTH) / 2;
-const ZMIN = () => Math.min(vw / W.bounds[2], vh / W.bounds[3]) * 0.9, ZMAX = 2.4;
-let moving = 0, restT = 0;
-function apply() {
-  world.style.transform = `translate3d(${(vw / 2 - cam.x * cam.z).toFixed(2)}px,${(cy() - cam.y * cam.z).toFixed(2)}px,0) scale(${cam.z.toFixed(5)})`;
-  if (!moving) { world.classList.add('mv'); }
-  moving = 1; clearTimeout(restT); restT = setTimeout(() => { moving = 0; world.classList.remove('mv'); onRest(); }, 180);
-  document.body.classList.toggle('far', cam.z < 0.2);
+// ───────── guion del scroll (1 unidad ≈ 0,9 pantallas)
+// dron: 0 → INTRO (con transición al final) · sala: entrada, giro y paradas
+const INTRO = 1.8, TR = 0.6, ENTRY = 1.5, SEG = 1, DWELL = 0.32;
+const nStops = META.stops.length;
+const SALA0 = INTRO;
+const TOTAL = SALA0 + ENTRY + SEG * (nStops - 1) + 0.35;
+// P → fotograma de la sala
+function salaFrame(P) {
+  const q = P - SALA0;
+  if (q <= ENTRY) return (q / ENTRY) * META.turn;
+  const s = Math.min((q - ENTRY) / SEG, nStops - 1), i = Math.floor(s), f = clamp((s - i - DWELL) / (1 - DWELL));
+  return META.turn + (i + (i >= nStops - 1 ? 0 : f)) * META.seg;
 }
-const toWorld = (sx, sy) => [cam.x + (sx - vw / 2) / cam.z, cam.y + (sy - cy()) / cam.z];
+const stopP = (i) => SALA0 + ENTRY + i * SEG + DWELL * 0.5;
+const stopAt = (P) => { const q = P - SALA0 - ENTRY; if (q < -0.15) return -1; const s = q / SEG, i = Math.round(s - DWELL * 0.5); return Math.abs(s - i - DWELL * 0.5) < 0.3 ? clamp(i, 0, nStops - 1) : -1; };
 
-// vuelo cinematográfico (zoom suave de van Wijk–Nuij: se aleja, viaja y vuelve a acercarse)
-let anim = null;
-function fitRect([x, y, w, h], pad = 1) {
-  const mx = M ? 24 : 150, my = M ? 24 : 40;
-  const z = Math.min((vw - mx * 2) / w, (vh - TOPH - BOTH - my * 2) / h) * pad;
-  return { x: x + w / 2, y: y + h / 2, z: clamp(z, ZMIN(), ZMAX) };
-}
-function flyTo(t, done) {
-  stopAll();
-  const vmin = Math.min(vw, vh);
-  const p0 = [cam.x, cam.y, vmin / cam.z], p1 = [t.x, t.y, vmin / t.z];
-  const R = Math.SQRT2, R2 = 2, R4 = 4;
-  const [ux0, uy0, w0] = p0, [ux1, uy1, w1] = p1, dx = ux1 - ux0, dy = uy1 - uy0, d2 = dx * dx + dy * dy;
-  let fn, Sv;
-  if (d2 < 1e-6) { Sv = Math.log(w1 / w0) / R; fn = (s) => [ux0 + s * dx, uy0 + s * dy, w0 * Math.exp(R * s * Sv)]; }
-  else {
-    const d1 = Math.sqrt(d2);
-    const b0 = (w1 * w1 - w0 * w0 + R4 * d2) / (2 * w0 * R2 * d1), b1 = (w1 * w1 - w0 * w0 - R4 * d2) / (2 * w1 * R2 * d1);
-    const r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0), r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1);
-    Sv = (r1 - r0) / R;
-    fn = (s) => { const q = s * Sv, u = w0 / (R2 * d1) * (Math.cosh(r0) * Math.tanh(R * q + r0) - Math.sinh(r0)); return [ux0 + u * dx, uy0 + u * dy, w0 * Math.cosh(r0) / Math.cosh(R * q + r0)]; };
-  }
-  const dur = RM ? 1 : clamp(Math.abs(Sv) * 1000 * 0.95, 900, 2600), t0 = performance.now();
-  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-  anim = (now) => {
-    const k = clamp((now - t0) / dur, 0, 1), [x, y, w] = fn(ease(k));
-    cam.x = x; cam.y = y; cam.z = vmin / w; apply();
-    if (k >= 1) { anim = null; done && done(); }
-  };
-}
-
-// ───────── recorrido
-const stops = W.stops.map((s) => ({ ...s }));
-function stopRect(s) {
-  if (s.rect) return s.rect;
-  const el = world.querySelector(`[data-stop="${s.id}"]`);
-  return [el.offsetLeft - 30, el.offsetTop - 30, el.offsetWidth + 60, el.offsetHeight + 60];
-}
-let cur = 0, flipped = null;
-const tour = $('#tour'), tN = $('.t-n', tour), tL = $('.t-l', tour);
-function setCur(i) {
-  cur = i; const s = stops[i];
-  tN.textContent = `${String(i + 1).padStart(2, '0')} / ${stops.length}`;
-  tL.textContent = s.label;
-  $('.t-prev', tour).disabled = i === 0; $('.t-next', tour).disabled = i === stops.length - 1;
-  document.body.dataset.stop = s.id;
-}
-function go(i) {
-  i = clamp(i, 0, stops.length - 1); unflip();
-  setCur(i); flyTo(fitRect(stopRect(stops[i])));
-  if (stops[i].id === 'map') document.body.classList.add('thread-on');
-  hideHint();
-}
-const goId = (id) => go(stops.findIndex((s) => s.id === id));
-// al soltar la cámara tras explorar libremente, la parada más cercana pasa a ser la actual
-function onRest() {
-  if (anim || flipped) return;
-  let best = cur, bd = Infinity;
-  stops.forEach((s, i) => {
-    const [x, y, w, h] = stopRect(s), t = fitRect([x, y, w, h]);
-    const d = Math.hypot((t.x - cam.x) * cam.z, (t.y - cam.y) * cam.z) / vw + Math.abs(Math.log(t.z / cam.z)) * 0.5;
-    if (d < bd) { bd = d; best = i; }
-  });
-  if (best !== cur) setCur(best);
-}
-
-// ───────── fichas de proyecto: se vuelan y se dan la vuelta
-function flip(card) {
-  if (flipped === card) { unflip(); return; }
-  unflip(); flipped = card; card.classList.add('flip');
-  const st = card.closest('.station');
-  const r = [st.offsetLeft + card.offsetLeft - 40, st.offsetTop + card.offsetTop - 40, card.offsetWidth + 80, card.offsetHeight + 80];
-  flyTo(fitRect(r, M ? 0.95 : 0.5));
-  document.body.classList.add('card-open');
-}
-function unflip() {
-  if (!flipped) return; flipped.classList.remove('flip'); flipped = null; document.body.classList.remove('card-open');
-}
-
-// ───────── entrada: arrastrar, inercia, rueda, pellizco
-let drag = null, vel = [0, 0], iner = null;
-const ptrs = new Map();
-function stopAll() { anim = null; iner = null; }
-view.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 && e.pointerType === 'mouse') return;
-  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-  stopAll();
-  if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), moved: false, id: e.pointerId };
-  else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; drag = { pinch: Math.hypot(a[0] - b[0], a[1] - b[1]), z: cam.z, moved: true }; }
+// textos de cada parada
+const caps = META.stops.map((s, i) => {
+  if (i === 0) return { n: `Sala ${ST.n}`, t: `${ST.name}`, d: ST.area };
+  if (s.hot.length) { const p = ST.projects[s.hot[0].k]; return { n: `${String(s.hot[0].k + 1).padStart(2, '0')} / ${ST.projects.length} · ${p.kind}`, t: p.title, d: p.sub || '', k: s.hot[0].k }; }
+  if (i === nStops - 1) return { n: 'Fin de la sala', t: 'Próxima estación', d: 'Lower East Side — en construcción' };
+  return { n: 'Ahora', t: ST.now.role, d: ST.now.org };
 });
-addEventListener('pointermove', (e) => {
-  if (!ptrs.has(e.pointerId) || !drag) return;
-  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-  if (ptrs.size === 2 && drag.pinch) {
-    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, clamp(drag.z * d / drag.pinch, ZMIN(), ZMAX) / cam.z);
-    return;
-  }
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y, now = performance.now();
-  if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
-  if (!drag.moved) { drag.moved = true; document.body.classList.add('dragging'); hideHint(); unflip(); }
-  cam.x -= dx / cam.z; cam.y -= dy / cam.z; apply();
-  const dt = Math.max(1, now - drag.t); vel = [dx / dt, dy / dt];
-  drag.x = e.clientX; drag.y = e.clientY; drag.t = now;
-});
-const up = (e) => {
-  if (!ptrs.has(e.pointerId)) return;
-  ptrs.delete(e.pointerId);
-  if (!drag) return;
-  const wasMoved = drag.moved;
-  if (ptrs.size === 0) {
-    document.body.classList.remove('dragging');
-    if (wasMoved && !drag.pinch && performance.now() - drag.t < 80 && !RM) {
-      let [vx, vy] = vel; let last = performance.now();
-      iner = (now) => {
-        const dt = now - last; last = now;
-        cam.x -= vx * dt / cam.z; cam.y -= vy * dt / cam.z; apply();
-        const k = Math.pow(0.994, dt); vx *= k; vy *= k;
-        if (Math.hypot(vx, vy) < 0.02) iner = null;
-      };
-    }
-    view._suppressClick = wasMoved; drag = null;
-  } else if (ptrs.size === 1) { const [p] = [...ptrs.values()]; drag = { x: p[0], y: p[1], sx: p[0], sy: p[1], t: performance.now(), moved: true }; }
-};
-addEventListener('pointerup', up); addEventListener('pointercancel', up);
 
-function zoomAt(sx, sy, f) {
-  const nz = clamp(cam.z * f, ZMIN(), ZMAX);
-  const [wx, wy] = toWorld(sx, sy);
-  cam.z = nz; cam.x = wx - (sx - vw / 2) / nz; cam.y = wy - (sy - cy()) / nz; apply();
-}
-// rueda: con pellizco/ctrl hace zoom; la rueda normal avanza el recorrido (fácil para todos)
-let wAcc = 0, wLock = 0, wLast = 0;
-view.addEventListener('wheel', (e) => {
-  e.preventDefault(); const now = performance.now();
-  if (e.ctrlKey || e.metaKey) { stopAll(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.01)); hideHint(); return; }
-  const gap = now - wLast; wLast = now;
-  if (wLock && (anim || gap < 220)) return;
-  wLock = 0;
-  wAcc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0;
-  if (Math.abs(wAcc) > 40) { const d = Math.sign(wAcc); wAcc = 0; wLock = 1; if (flipped) unflip(); go(cur + d); }
-}, { passive: false });
-
-// clics
-view.addEventListener('click', (e) => {
-  if (view._suppressClick) { view._suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
-  const card = e.target.closest('[data-card]'); if (card) { flip(card); return; }
-  const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); goId(g.dataset.go); return; }
-  if (flipped && !e.target.closest('a')) { unflip(); go(cur); return; }
-  const stopEl = e.target.closest('[data-stop]');
-  if (stopEl && !e.target.closest('a')) { const i = stops.findIndex((s) => s.id === stopEl.dataset.stop && !s.sub); if (i >= 0 && i !== cur) go(i); }
-}, true);
-document.addEventListener('click', (e) => {
-  const g = e.target.closest('[data-go]'); if (!g || view.contains(g)) return;
-  e.preventDefault(); goId(g.dataset.go);
-});
-$('.t-prev', tour).addEventListener('click', () => go(cur - 1));
-$('.t-next', tour).addEventListener('click', () => go(cur + 1));
-$('.t-map').addEventListener('click', () => goId('map'));
-$('.z-in').addEventListener('click', () => { stopAll(); zoomAt(vw / 2, cy(), 1.5); });
-$('.z-out').addEventListener('click', () => { stopAll(); zoomAt(vw / 2, cy(), 1 / 1.5); });
+// ───────── scroll suave propio
+const track = $('#track');
+const unit = () => innerHeight * 0.9;
+const sizeTrack = () => { track.style.height = `${TOTAL * unit() + innerHeight}px`; };
+sizeTrack();
+let PT = 0, P = 0;
+addEventListener('scroll', () => { PT = clamp(scrollY / unit(), 0, TOTAL); }, { passive: true });
+const goP = (v) => scrollTo({ top: v * unit(), behavior: 'smooth' });
 addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); go(cur + 1); }
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
-  else if (e.key === 'Escape') { if (flipped) { unflip(); go(cur); } }
-  else if (e.key === '+' || e.key === '=') zoomAt(vw / 2, cy(), 1.4);
-  else if (e.key === '-') zoomAt(vw / 2, cy(), 1 / 1.4);
+  if ($('#work').open) return;
+  const i = stopAt(P);
+  const next = () => (P < SALA0 ? SALA0 + 0.05 : P < stopP(0) - 0.1 ? stopP(0) : stopP(Math.min(nStops - 1, (i < 0 ? Math.ceil((P - SALA0 - ENTRY) / SEG) : i + 1))));
+  const prev = () => (i <= 0 ? (P > SALA0 ? 0 : 0) : stopP(i - 1));
+  if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); goP(next()); }
+  if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); goP(prev()); }
 });
-const hint = $('#hint');
-let hinted = false;
-function hideHint() { if (!hinted) { hinted = true; hint.classList.add('gone'); } }
 
-// ───────── lupa en las polaroids: foto (lo que se ve) ↔ plano (cómo lo pienso)
-const pols = $$('.pol .ph').map((el, i) => ({ el, i, hover: false, x: 50, y: 50 }));
-pols.forEach((p) => {
-  if (!FINE) return;
-  p.el.addEventListener('pointerenter', () => { p.hover = true; });
-  p.el.addEventListener('pointerleave', () => { p.hover = false; });
-  p.el.addEventListener('pointermove', (e) => {
-    const r = p.el.getBoundingClientRect();
-    p.x = ((e.clientX - r.left) / r.width) * 100; p.y = ((e.clientY - r.top) / r.height) * 100;
-  });
+// ───────── obra: zona clicable en la parada
+const hot = $('#hot'), dlg = $('#work');
+hot.addEventListener('click', () => {
+  const c = caps[stopAt(P)]; if (c?.k === undefined) return;
+  const p = ST.projects[c.k];
+  dlg.querySelector('.w-k').textContent = `Sala ${ST.n} · ${ST.name} — ${p.kind}`;
+  dlg.querySelector('h3').textContent = p.title; dlg.querySelector('.w-s').textContent = p.sub || '';
+  dlg.showModal();
 });
+dlg.querySelector('.close').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+const mouse = [0, 0], mT = [0, 0];
+if (FINE && !RM) addEventListener('pointermove', (e) => { mT[0] = e.clientX / innerWidth * 2 - 1; mT[1] = -(e.clientY / innerHeight * 2 - 1); });
 
 // ───────── bucle
+const st = { size: [16, 9], mouse, mist: 0, ready: 1, dim: 0, rm: RM ? 1 : 0 };
+const cap = $('#cap'), intro = $('#intro'), cue = $('#cue'), prog = $('#prog i');
+let last = performance.now(), lastStop = -2, dpr = Math.min(devicePixelRatio || 1, 1.75);
 function frame(now) {
-  if (anim) anim(now); else if (iner) iner(now);
-  const t = now / 1000;
-  for (const p of pols) {
-    if (!p.hover) { p.x = 50 + 32 * Math.sin(t * 0.37 + p.i * 1.7); p.y = 50 + 26 * Math.sin(t * 0.51 + p.i * 2.3); }
-    p.el.style.setProperty('--lx', `${p.x.toFixed(2)}%`); p.el.style.setProperty('--ly', `${p.y.toFixed(2)}%`);
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  P += (PT - P) * (1 - Math.exp(-dt * (RM ? 60 : 5.5))); if (Math.abs(PT - P) < 1e-4) P = PT;
+  mouse[0] += (mT[0] - mouse[0]) * Math.min(1, dt * 2.5); mouse[1] += (mT[1] - mouse[1]) * Math.min(1, dt * 2.5);
+
+  const t = sm(INTRO - TR, INTRO, P);
+  const [a0, a1, fa] = frames.get(0, clamp(P / INTRO));
+  const sf = P < SALA0 ? 0 : salaFrame(P);
+  const [b0, b1, fb] = frames.get(1, sf / (META.nfr - 1));
+  if (t >= 1 || P >= SALA0) Object.assign(st, { a0: b0, a1: b1, fa: fb, b0, b1, fb, t: 0 });
+  else Object.assign(st, { a0, a1, fa, b0, b1, fb, t: RM ? (t > 0.5 ? 1 : 0) : t });
+  st.time = now / 1000; st.size = [16, 9];
+  film.resize(dpr); film.draw(st);
+
+  intro.style.opacity = 1 - sm(0.12, 0.8, P);
+  intro.style.transform = `translateY(${-P * 30}px)`;
+  cue.classList.toggle('on', P < 0.06);
+  const si = stopAt(P);
+  if (si !== lastStop) {
+    lastStop = si;
+    if (si >= 0) { const c = caps[si]; cap.querySelector('.c-n').textContent = c.n; cap.querySelector('.c-t').textContent = c.t; cap.querySelector('.c-d').textContent = c.d; }
+    hot.hidden = !(si >= 0 && caps[si].k !== undefined);
   }
+  cap.classList.toggle('on', si >= 0);
+  prog.style.transform = `scaleX(${P / TOTAL})`;
   requestAnimationFrame(frame);
 }
-
-addEventListener('resize', () => {
-  vw = innerWidth; vh = innerHeight;
-  if (matchMedia('(max-width: 760px)').matches !== M) location.reload();
-  else { const r = fitRect(stopRect(stops[cur])); Object.assign(cam, r); apply(); }
-});
 
 // ───────── arranque
-function boot() {
-  const start = Q.has('stop') ? +Q.get('stop') : 0;
-  setCur(start); Object.assign(cam, fitRect(stopRect(stops[start]))); apply();
-  if (Q.has('thread') || start >= 3) document.body.classList.add('thread-on');
-  document.body.classList.add('ready');
-  requestAnimationFrame(frame);
-  window.__w = { go, cam, stops, flip: (i) => flip($$('[data-card]')[i]), zoomAt };
-}
-Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2500))]).then(() => requestAnimationFrame(boot));
+const bar = $('#ld-bar'), t0 = performance.now();
+(function wait() {
+  const r = clamp(frames.firstReady(0) / 8);
+  bar.style.transform = `scaleX(${r})`;
+  if (r >= 1 || performance.now() - t0 > 9000) {
+    document.body.classList.add('ready');
+    if (Q.has('p')) { const v = +Q.get('p'); scrollTo(0, v * unit()); PT = P = v; }
+    requestAnimationFrame(frame);
+  } else setTimeout(wait, 50);
+})();
+addEventListener('resize', sizeTrack);
+window.__g = { setP: (v) => { scrollTo(0, v * unit()); PT = P = v; }, total: TOTAL, stopP, loaded: () => frames.progress() };

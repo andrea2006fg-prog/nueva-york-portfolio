@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><body><script type="module">
+import '@fontsource/cormorant-garamond/300.css'; import '@fontsource/cormorant-garamond/400.css';
+import '@fontsource/inter-tight/300.css'; import '@fontsource/inter-tight/400.css'; import '@fontsource/inter-tight/500.css';
+import { posterCanvas, labelCanvas, wallTitleCanvas, FIDI_ART } from '../src/posters.js';
+import { STATIONS } from '../src/content.js';
+await document.fonts.load('300 100px "Cormorant Garamond"'); await document.fonts.load('400 100px "Cormorant Garamond"');
+await document.fonts.load('400 20px "Inter Tight"'); await document.fonts.load('500 20px "Inter Tight"'); await document.fonts.load('300 20px "Inter Tight"');
+const ST = STATIONS[0], out = {};
+ST.projects.forEach((p, k) => { out[`poster${k}`] = posterCanvas(p, k, FIDI_ART[k], ST).toDataURL('image/png');
+  out[`label${k}`] = labelCanvas([p.title, p.kind + (p.sub ? ` · ${p.sub}` : ''), `Sala ${ST.n} · ${ST.name}`, 'Andrea Fuentes']).toDataURL('image/png'); });
+out.labelNow = labelCanvas([ST.now.role, ST.now.org, 'Ahora · en curso', 'Real estate & investment']).toDataURL('image/png');
+out.title = wallTitleCanvas(ST.n, ST.name, ST.area).toDataURL('image/png');
+window.__out = out;
+</script>
